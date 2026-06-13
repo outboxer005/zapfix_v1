@@ -485,6 +485,7 @@ export const LocalWorkspace = (props: {
     <div
       ref={(el) => props.ctx.setScrollContainerRef(el, props.mobile)}
       class="size-full flex flex-col py-2 overflow-y-auto no-scrollbar [overflow-anchor:none]"
+      data-sidebar-chat-panel
     >
       <WorkspaceSessionList
         slug={slug}

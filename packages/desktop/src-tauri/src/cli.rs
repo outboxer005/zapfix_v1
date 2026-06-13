@@ -111,11 +111,31 @@ fn get_cli_install_path() -> Option<std::path::PathBuf> {
 
 pub fn get_sidecar_path(app: &tauri::AppHandle) -> std::path::PathBuf {
     // Get binary with symlinks support
-    tauri::process::current_binary(&app.env())
+    let bin_dir = tauri::process::current_binary(&app.env())
         .expect("Failed to get current binary")
         .parent()
         .expect("Failed to get parent dir")
-        .join("opencode-cli")
+        .to_path_buf();
+
+    let candidates = ["opencode-cli", "zapfix-cli"];
+
+    for name in candidates {
+        let path = bin_dir.join(name);
+        if path.exists() {
+            return path;
+        }
+
+        #[cfg(windows)]
+        {
+            let path_exe = bin_dir.join(format!("{name}.exe"));
+            if path_exe.exists() {
+                return path_exe;
+            }
+        }
+    }
+
+    // Fallback to the historical path so callers get a deterministic value.
+    bin_dir.join("opencode-cli")
 }
 
 fn is_cli_installed() -> bool {

@@ -15,8 +15,12 @@ import { DialogManageModels } from "./dialog-manage-models"
 import { ModelTooltip } from "./model-tooltip"
 import { useLanguage } from "@/context/language"
 
-const isFree = (provider: string, cost: { input: number } | undefined) =>
-  provider === "opencode" && (!cost || cost.input === 0)
+const isFree = (_provider: string, cost: { input: number } | undefined) => !cost || cost.input === 0
+
+const isChatGPTModel = (name: string, id: string) => {
+  const value = `${name} ${id}`.toLowerCase()
+  return value.includes("chatgpt") || value.includes("gpt-")
+}
 
 type ModelState = ReturnType<typeof useLocal>["model"]
 
@@ -46,7 +50,17 @@ const ModelList: Component<{
       items={models}
       current={model.current()}
       filterKeys={["provider.name", "name", "id"]}
-      sortBy={(a, b) => a.name.localeCompare(b.name)}
+      sortBy={(a, b) => {
+        const aChatGPT = isChatGPTModel(a.name, a.id)
+        const bChatGPT = isChatGPTModel(b.name, b.id)
+        if (aChatGPT !== bChatGPT) return aChatGPT ? -1 : 1
+
+        const aFree = isFree(a.provider.id, a.cost)
+        const bFree = isFree(b.provider.id, b.cost)
+        if (aFree !== bFree) return aFree ? -1 : 1
+
+        return a.name.localeCompare(b.name)
+      }}
       groupBy={(x) => x.provider.name}
       sortGroupsBy={(a, b) => {
         const aProvider = a.items[0].provider.id

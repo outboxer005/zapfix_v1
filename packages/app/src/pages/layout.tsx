@@ -64,7 +64,6 @@ import { useCommand, type CommandOption } from "@/context/command"
 import { ConstrainDragXAxis, getDraggableId } from "@/utils/solid-dnd"
 import { DialogSelectDirectory } from "@/components/dialog-select-directory"
 import { DialogEditProject } from "@/components/dialog-edit-project"
-import { DebugBar } from "@/components/debug-bar"
 import { Titlebar } from "@/components/titlebar"
 import { useServer } from "@/context/server"
 import { useLanguage, type Locale } from "@/context/language"
@@ -90,6 +89,7 @@ import {
   type WorkspaceSidebarContext,
 } from "./layout/sidebar-workspace"
 import { ProjectDragOverlay, SortableProject, type ProjectSidebarContext } from "./layout/sidebar-project"
+import { SidebarChatNav } from "./layout/sidebar-chat-nav"
 import { SidebarContent } from "./layout/sidebar-shell"
 
 export default function Layout(props: ParentProps) {
@@ -588,6 +588,28 @@ export default function Layout(props: ParentProps) {
     return projects.find((p) => p.worktree === root)
   })
 
+  const fallbackSidebarProject = createMemo(() => {
+    const projects = layout.projects.list()
+    if (projects.length === 0) return
+    const last = server.projects.last()
+    if (last) {
+      const key = workspaceKey(last)
+      const byLast =
+        projects.find((p) => workspaceKey(p.worktree) === key) ??
+        projects.find((p) => p.sandboxes?.some((item) => workspaceKey(item) === key))
+      if (byLast) return byLast
+    }
+    return projects[0]
+  })
+
+  /** Project shown in the sidebar when the URL has no workspace (/, /articles, /diagnose, …). */
+  const sidebarPanelProject = createMemo(() => {
+    const resolved = currentProject()
+    if (resolved) return resolved
+    if (currentDir()) return
+    return fallbackSidebarProject()
+  })
+
   const [autoselecting] = createResource(async () => {
     await ready.promise
     await layout.ready.promise
@@ -636,10 +658,17 @@ export default function Layout(props: ParentProps) {
     return layout.sidebar.workspaces(project.worktree)()
   })
 
+  const sidebarWorkspaceSetting = createMemo(() => {
+    const project = sidebarPanelProject()
+    if (!project) return false
+    if (project.vcs !== "git") return false
+    return layout.sidebar.workspaces(project.worktree)()
+  })
+
   const visibleSessionDirs = createMemo(() => {
-    const project = currentProject()
+    const project = sidebarPanelProject()
     if (!project) return [] as string[]
-    if (!workspaceSetting()) return [project.worktree]
+    if (!sidebarWorkspaceSetting()) return [project.worktree]
 
     const activeDir = currentDir()
     return workspaceIds(project).filter((directory) => {
@@ -1869,10 +1898,10 @@ export default function Layout(props: ParentProps) {
   }
 
   const sidebarProject = createMemo(() => {
-    if (layout.sidebar.opened()) return currentProject()
+    if (layout.sidebar.opened()) return sidebarPanelProject()
     const hovered = hoverProjectData()
     if (hovered) return hovered
-    return currentProject()
+    return sidebarPanelProject()
   })
 
   function handleWorkspaceDragStart(event: unknown) {
@@ -1981,7 +2010,7 @@ export default function Layout(props: ParentProps) {
 
   const projectSidebarCtx: ProjectSidebarContext = {
     currentDir,
-    currentProject,
+    currentProject: sidebarPanelProject,
     sidebarOpened: () => layout.sidebar.opened(),
     sidebarHovering,
     hoverProject: () => state.hoverProject,
@@ -2025,12 +2054,6 @@ export default function Layout(props: ParentProps) {
     const hover = createMemo(() => !panelProps.mobile && panelProps.merged === false && !layout.sidebar.opened())
     const popover = createMemo(() => !!panelProps.mobile || panelProps.merged === false || layout.sidebar.opened())
     const empty = createMemo(() => !params.dir && layout.projects.list().length === 0)
-    const projectName = createMemo(() => {
-      const item = project()
-      if (!item) return ""
-      return item.name || getFilename(item.worktree)
-    })
-    const projectId = createMemo(() => project()?.id ?? "")
     const worktree = createMemo(() => project()?.worktree ?? "")
     const slug = createMemo(() => {
       const dir = worktree()
@@ -2060,8 +2083,6 @@ export default function Layout(props: ParentProps) {
       if (!item) return false
       return item.vcs === "git" || layout.sidebar.workspaces(item.worktree)()
     })
-    const homedir = createMemo(() => globalSync.data.path.home)
-
     return (
       <div
         classList={{
@@ -2099,36 +2120,10 @@ export default function Layout(props: ParentProps) {
         >
           <>
             <div class="shrink-0 pl-1 py-1">
-              <div class="group/project flex items-start justify-between gap-2 py-2 pl-2 pr-0">
-                <div class="flex flex-col min-w-0">
-                  <InlineEditor
-                    id={`project:${projectId()}`}
-                    value={projectName}
-                    onSave={(next) => {
-                      const item = project()
-                      if (!item) return
-                      renameProject(item, next)
-                    }}
-                    class="text-14-medium text-text-strong truncate"
-                    displayClass="text-14-medium text-text-strong truncate"
-                    stopPropagation
-                  />
-
-                  <Tooltip
-                    placement="bottom"
-                    gutter={2}
-                    value={worktree()}
-                    class="shrink-0"
-                    contentStyle={{
-                      "max-width": "640px",
-                      transform: "translate3d(52px, 0, 0)",
-                    }}
-                  >
-                    <span class="text-12-regular text-text-base truncate select-text">
-                      {worktree().replace(homedir(), "~")}
-                    </span>
-                  </Tooltip>
-                </div>
+              <div class="group/project flex items-center justify-between gap-2 py-2  pr-0">
+                <h2 class="min-w-0 truncate font-mono text-16-medium font-semibold tracking-[0.1em] text-text-strong">
+                  {language.t("sidebar.brand.title")}
+                </h2>
 
                 <DropdownMenu modal={!sidebarHovering()}>
                   <DropdownMenu.Trigger
@@ -2203,21 +2198,28 @@ export default function Layout(props: ParentProps) {
                 when={workspacesEnabled()}
                 fallback={
                   <>
-                    <div class="shrink-0 py-4">
-                      <Button
-                        size="large"
-                        icon="new-session"
-                        class="w-full"
-                        onClick={() => {
+                    <div class="shrink-0 flex flex-col gap-1 pt-1 pb-1">
+                      <SidebarChatNav
+                        onNewChat={() => {
                           const dir = worktree()
                           if (!dir) return
                           navigateWithSidebarReset(`/${base64Encode(dir)}/session`)
                         }}
-                      >
-                        {language.t("command.session.new")}
-                      </Button>
+                        onSearch={() => {
+                          const s = slug()
+                          if (!s) return
+                          if (params.dir === s) {
+                            command.show()
+                            return
+                          }
+                          navigateWithSidebarReset(`/${s}/session`)
+                          window.setTimeout(() => command.show(), 120)
+                        }}
+                        onArticles={() => navigateWithSidebarReset("/articles")}
+                      />
                     </div>
-                    <div class="flex-1 min-h-0">
+                    <div class="sidebar-chat-history-heading shrink-0">{language.t("sidebar.chatHistory")}</div>
+                    <div class="flex-1 min-h-0 min-w-0">
                       <LocalWorkspace
                         ctx={workspaceSidebarCtx}
                         project={project()!}
@@ -2230,11 +2232,29 @@ export default function Layout(props: ParentProps) {
                 }
               >
                 <>
-                  <div class="shrink-0 py-4">
+                  <div class="shrink-0 flex flex-col gap-2 pt-1 pb-2">
+                    <SidebarChatNav
+                      onNewChat={() => {
+                        const dir = worktree()
+                        if (!dir) return
+                        navigateWithSidebarReset(`/${base64Encode(dir)}/session`)
+                      }}
+                      onSearch={() => {
+                        const s = slug()
+                        if (!s) return
+                        if (params.dir === s) {
+                          command.show()
+                          return
+                        }
+                        navigateWithSidebarReset(`/${s}/session`)
+                        window.setTimeout(() => command.show(), 120)
+                      }}
+                      onArticles={() => navigateWithSidebarReset("/articles")}
+                    />
                     <Button
                       size="large"
                       icon="plus-small"
-                      class="w-full"
+                      class="w-full rounded-[var(--session-quick-strip-radius)]"
                       onClick={() => {
                         const item = project()
                         if (!item) return
@@ -2258,6 +2278,7 @@ export default function Layout(props: ParentProps) {
                           if (!panelProps.mobile) scrollContainerRef = el
                         }}
                         class="size-full flex flex-col py-2 gap-4 overflow-y-auto no-scrollbar [overflow-anchor:none]"
+                        data-sidebar-chat-panel
                       >
                         <SortableProvider ids={workspaces()}>
                           <For each={workspaces()}>
@@ -2345,9 +2366,9 @@ export default function Layout(props: ParentProps) {
       diagnoseLabel={() => "Full Diagnostics"}
       onOpenDiagnose={() => navigate("/diagnose")}
       helpLabel={() => language.t("sidebar.help")}
-      onOpenHelp={() => platform.openLink("https://opencode.ai/desktop-feedback")}
+      onOpenHelp={() => undefined}
       renderPanel={() =>
-        mobile ? <SidebarPanel project={currentProject} mobile /> : <SidebarPanel project={currentProject} merged />
+        mobile ? <SidebarPanel project={sidebarPanelProject} mobile /> : <SidebarPanel project={sidebarPanelProject} merged />
       }
     />
   )
@@ -2407,7 +2428,7 @@ export default function Layout(props: ParentProps) {
             <div class="xl:hidden">
               <div
                 classList={{
-                  "fixed inset-x-0 top-10 bottom-0 z-40 transition-opacity duration-200": true,
+                  "fixed inset-x-0 bottom-0 z-40 transition-opacity duration-200 zapfix-titlebar-offset-top": true,
                   "opacity-100 pointer-events-auto": layout.mobileSidebar.opened(),
                   "opacity-0 pointer-events-none": !layout.mobileSidebar.opened(),
                 }}
@@ -2419,7 +2440,7 @@ export default function Layout(props: ParentProps) {
                 aria-label={language.t("sidebar.nav.projectsAndSessions")}
                 data-component="sidebar-nav-mobile"
                 classList={{
-                  "@container fixed top-10 bottom-0 left-0 z-50 w-full max-w-[400px] overflow-hidden border-r border-border-weaker-base bg-background-base transition-transform duration-200 ease-out": true,
+                  "@container fixed bottom-0 left-0 z-50 w-full max-w-[400px] overflow-hidden border-r border-border-weaker-base bg-background-base transition-transform duration-200 ease-out zapfix-titlebar-offset-top": true,
                   "translate-x-0": layout.mobileSidebar.opened(),
                   "-translate-x-full": !layout.mobileSidebar.opened(),
                 }}
@@ -2491,7 +2512,6 @@ export default function Layout(props: ParentProps) {
             </div>
           </div>
         </div>
-        {import.meta.env.DEV && <DebugBar />}
       </div>
       <Toast.Region />
     </div>

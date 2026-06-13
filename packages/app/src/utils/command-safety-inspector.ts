@@ -73,8 +73,6 @@ export const CommandInspector = {
     { pattern: /sudo\s+npm/, reason: "Using sudo with npm" },
     { pattern: /npm\s+audit\s+fix\s+--force/, reason: "Force npm audit fix can break dependencies" },
     { pattern: /pip\s+install\s+--upgrade\s+pip/, reason: "pip upgrade" },
-    { pattern: /git\s+push\s+--force/, reason: "Force push can lose commits" },
-    { pattern: /git\s+reset\s+--hard/, reason: "Hard reset will lose uncommitted changes" },
     { pattern: /chmod\s+777/, reason: "chmod 777 gives full permissions to everyone" },
     { pattern: /chown\s+-R/, reason: "Recursive ownership change" },
     { pattern: /docker\s+run\s+-i?\s+-t\s+--rm/, reason: "Docker container execution" },
@@ -89,9 +87,6 @@ export const CommandInspector = {
     /npm\s+list/,  // npm list
     /npm\s+info/,  // npm info
     /npm\s+search/,  // npm search
-    /git\s+status/,  // git status
-    /git\s+log/,  // git log
-    /git\s+branch/,  // git branch
     /ls\s+|dir\s+|pwd\s+|echo\s+/,  // listing and info
     /node\s+--version/,  // version checks
     /npm\s+--version/,  // version checks
@@ -170,7 +165,7 @@ export const CommandInspector = {
     if (/^(npm|pip|apt|yum|brew|choco|yarn|pnpm|bun)\s+/.test(command)) return "package_management"
     if (/^(sudo|su|passwd|useradd|userdel|usermod|groupadd|chmod|chown|setfacl|semanage)\s+/.test(command))
       return "security"
-    if (/^(git|svn|hg|node|python|ruby|java|gcc|make|cmake|cargo|docker|docker-compose)\s+/.test(command))
+    if (/^(node|python|ruby|java|gcc|make|cmake|cargo|docker|docker-compose)\s+/.test(command))
       return "development"
     return "other"
   },
@@ -368,11 +363,6 @@ export const CommandInspector = {
     if (/rm\s+-rf\s+/.test(command)) {
       alternatives.push('Consider using "rm -rf" with confirmation: rm -i')
       alternatives.push("Or use a file manager with trash/recycle bin")
-    }
-
-    if (/git\s+push\s+--force/.test(command)) {
-      alternatives.push("Use git push --force-with-lease (safer force push)")
-      alternatives.push("Coordinate with team members before using force push")
     }
 
     if (/npm\s+install\s+-g/.test(command)) {

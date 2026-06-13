@@ -1,4 +1,6 @@
 import { createSignal, onMount, Show, For, batch, createMemo } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
+import { Icon } from "@opencode-ai/ui/icon"
 import { SystemDiagnostics, type FullSystemCheck } from "@/utils/system-diagnostics"
 import { CommandInspector, type CommandAnalysis } from "@/utils/command-safety-inspector"
 import { CommandExecutionEngine, type CommandExecutionResult } from "@/utils/command-execution-engine"
@@ -9,6 +11,7 @@ import { DeveloperRequirements } from "@/utils/developer-requirements"
  * Comprehensive system health check and developer requirements
  */
 export default function FullDiagnosticsPage() {
+  const [searchParams] = useSearchParams()
   const [systemCheck, setSystemCheck] = createSignal<FullSystemCheck | null>(null)
   const [isRunning, setIsRunning] = createSignal(false)
   const [activeTab, setActiveTab] = createSignal<"system" | "developer" | "commands">("system")
@@ -20,8 +23,12 @@ export default function FullDiagnosticsPage() {
   const [checkHistory, setCheckHistory] = createSignal<FullSystemCheck[]>([])
 
   onMount(() => {
-    // Auto-run initial diagnosis
-    runFullDiagnosis()
+    // Auto-run initial diagnosis, with optional optimize mode.
+    if (searchParams.mode === "optimize") {
+      void runDiagnoseAndOptimize()
+      return
+    }
+    void runFullDiagnosis()
   })
 
   /**
@@ -77,6 +84,22 @@ export default function FullDiagnosticsPage() {
     }
   }
 
+  const runDiagnoseAndOptimize = async () => {
+    await runFullDiagnosis()
+
+    const optimizeCommand =
+      selectedShell() === "powershell"
+        ? "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10"
+        : selectedShell() === "cmd"
+          ? "tasklist"
+          : "ps aux --sort=-%cpu | head"
+
+    setActiveTab("commands")
+    setCommandInput(optimizeCommand)
+    analyzeCommand(optimizeCommand)
+    await executeAnalyzedCommand()
+  }
+
   /**
    * Get status badge color
    */
@@ -97,15 +120,15 @@ export default function FullDiagnosticsPage() {
    * Get overall health indicator
    */
   const getHealthIndicator = (check: FullSystemCheck | null) => {
-    if (!check) return { color: "gray", text: "Not checked", icon: "?" }
+    if (!check) return { color: "gray", text: "Not checked" }
 
     switch (check.overall.status) {
       case "healthy":
-        return { color: "green", text: "Healthy", icon: "✓" }
+        return { color: "green", text: "Healthy" }
       case "warning":
-        return { color: "yellow", text: "Warning", icon: "⚠" }
+        return { color: "yellow", text: "Warning" }
       case "critical":
-        return { color: "red", text: "Critical", icon: "✕" }
+        return { color: "red", text: "Critical" }
     }
   }
 
@@ -117,7 +140,10 @@ export default function FullDiagnosticsPage() {
       <div class="flex-shrink-0 p-4 border-b border-border-weak bg-background-base">
         <div class="flex items-center justify-between mb-4">
           <div>
-            <h1 class="text-2xl font-bold text-text-base">🔧 Full System Diagnose</h1>
+            <h1 class="text-2xl font-bold text-text-base flex items-center gap-2">
+              <Icon name="sliders" />
+              <span>Full System Diagnose</span>
+            </h1>
             <p class="text-sm text-text-weak mt-1">
               Comprehensive system health check, developer requirements, and command safety inspector
             </p>
@@ -127,7 +153,7 @@ export default function FullDiagnosticsPage() {
             disabled={isRunning()}
             class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 transition"
           >
-            {isRunning() ? "Running..." : "🔄 Run Diagnosis"}
+            {isRunning() ? "Running..." : "Run Diagnosis"}
           </button>
         </div>
 
@@ -137,7 +163,7 @@ export default function FullDiagnosticsPage() {
             <div class="p-3 bg-background-element rounded-lg border border-border-weak">
               <div class="text-text-weak">Overall Status</div>
               <div class={`text-lg font-bold mt-1 text-${health().color}-600`}>
-                {health().icon} {health().text}
+                {health().text}
               </div>
             </div>
             <div class="p-3 bg-background-element rounded-lg border border-border-weak">
@@ -172,7 +198,7 @@ export default function FullDiagnosticsPage() {
               : "text-text-weak hover:text-text-base"
           }`}
         >
-          📊 System Health
+          System Health
         </button>
         <button
           onClick={() => setActiveTab("developer")}
@@ -182,7 +208,7 @@ export default function FullDiagnosticsPage() {
               : "text-text-weak hover:text-text-base"
           }`}
         >
-          👨‍💻 Developer Needs
+          Developer Needs
         </button>
         <button
           onClick={() => setActiveTab("commands")}
@@ -192,7 +218,7 @@ export default function FullDiagnosticsPage() {
               : "text-text-weak hover:text-text-base"
           }`}
         >
-          ⚙️ Command Inspector
+          Command Inspector
         </button>
       </div>
 
@@ -240,7 +266,7 @@ export default function FullDiagnosticsPage() {
 
                       <Show when={result.suggestedFix}>
                         <div class="p-2 bg-blue-50 border border-blue-200 rounded text-sm text-blue-900">
-                          💡 Suggested Fix: {result.suggestedFix}
+                          Suggested Fix: {result.suggestedFix}
                         </div>
                       </Show>
                     </div>
@@ -418,7 +444,7 @@ export default function FullDiagnosticsPage() {
                   {/* Concerns */}
                   <Show when={analysis().concerns.length > 0}>
                     <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                      <h4 class="font-semibold text-yellow-900 mb-2">⚠️ Concerns</h4>
+                      <h4 class="font-semibold text-yellow-900 mb-2">Concerns</h4>
                       <ul class="list-disc list-inside space-y-1 text-sm text-yellow-900">
                         <For each={analysis().concerns}>
                           {(concern) => <li>{concern}</li>}
@@ -473,7 +499,7 @@ export default function FullDiagnosticsPage() {
                   {/* Suggestions */}
                   <Show when={analysis().suggestions.length > 0}>
                     <div class="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                      <h4 class="font-semibold text-blue-900 mb-2">💡 Suggestions</h4>
+                      <h4 class="font-semibold text-blue-900 mb-2">Suggestions</h4>
                       <ul class="space-y-2 text-sm text-blue-900">
                         <For each={analysis().suggestions}>
                           {(suggestion) => (
@@ -490,7 +516,7 @@ export default function FullDiagnosticsPage() {
                   {/* Block Reason */}
                   <Show when={analysis().isBlocked && analysis().blockReason}>
                     <div class="p-4 bg-red-50 border border-red-200 rounded-lg">
-                      <h4 class="font-semibold text-red-900 mb-2">🚫 Reason for Blocking</h4>
+                      <h4 class="font-semibold text-red-900 mb-2">Reason for Blocking</h4>
                       <p class="text-sm text-red-900">{analysis().blockReason}</p>
                     </div>
                   </Show>

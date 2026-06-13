@@ -8,9 +8,7 @@
   "scripts": {
     "dev": "bun run --cwd packages/opencode --conditions=browser src/index.ts",
     "dev:desktop": "bun --cwd packages/desktop tauri dev",
-    "dev:web": "bun --cwd packages/app dev",
-    "dev:console": "ulimit -n 10240 2>/dev/null; bun run --cwd packages/console/app dev",
-    "dev:storybook": "bun --cwd packages/storybook storybook",
+    "build:desktop": "bun --cwd packages/desktop tauri build",
     "typecheck": "bun turbo typecheck",
     "prepare": "husky",
     "random": "echo 'Random script'",
@@ -19,10 +17,14 @@
   },
   "workspaces": {
     "packages": [
-      "packages/*",
-      "packages/console/*",
+      "packages/desktop",
+      "packages/opencode",
+      "packages/app",
+      "packages/ui",
+      "packages/util",
       "packages/sdk/js",
-      "packages/slack"
+      "packages/plugin",
+      "packages/script"
     ],
     "catalog": {
       "@effect/platform-node": "4.0.0-beta.35",
@@ -79,11 +81,9 @@
     "husky": "9.1.7",
     "prettier": "3.6.2",
     "semver": "^7.6.0",
-    "sst": "3.18.10",
     "turbo": "2.8.13"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.933.0",
     "@opencode-ai/plugin": "workspace:*",
     "@opencode-ai/script": "workspace:*",
     "@opencode-ai/sdk": "workspace:*",
@@ -103,8 +103,7 @@
     "protobufjs",
     "tree-sitter",
     "tree-sitter-bash",
-    "web-tree-sitter",
-    "electron"
+    "web-tree-sitter"
   ],
   "overrides": {
     "@types/bun": "catalog:",

@@ -1,88 +1,187 @@
-import { Show, createMemo } from "solid-js"
-import { DateTime } from "luxon"
-import { useSync } from "@/context/sync"
-import { useSDK } from "@/context/sdk"
-import { useLanguage } from "@/context/language"
+import { For, Show, createMemo, createSignal } from "solid-js"
+import { useNavigate } from "@solidjs/router"
+import { Button } from "@opencode-ai/ui/button"
 import { Icon } from "@opencode-ai/ui/icon"
-import { Mark } from "@opencode-ai/ui/logo"
-import { getDirectory, getFilename } from "@opencode-ai/util/path"
+import { IconButton } from "@opencode-ai/ui/icon-button"
+import { useLanguage } from "@/context/language"
+import { usePrompt } from "@/context/prompt"
 
-const MAIN_WORKTREE = "main"
-const CREATE_WORKTREE = "create"
-const ROOT_CLASS = "size-full flex flex-col"
+type QuickCardIcon =
+  | "sliders"
+  | "bubble-5"
+  | "terminal"
+  | "pencil-line"
+  | "circle-ban-sign"
+  | "magnifying-glass"
+
+interface QuickCard {
+  icon: QuickCardIcon
+  accentWell: boolean
+  title: string
+  sub: string
+  prompt: string
+}
 
 interface NewSessionViewProps {
   worktree: string
 }
 
-export function NewSessionView(props: NewSessionViewProps) {
-  const sync = useSync()
-  const sdk = useSDK()
+export function NewSessionView(_props: NewSessionViewProps) {
+  void _props.worktree
   const language = useLanguage()
+  const prompt = usePrompt()
+  const navigate = useNavigate()
+  const [stripDismissed, setStripDismissed] = createSignal(false)
 
-  const sandboxes = createMemo(() => sync.project?.sandboxes ?? [])
-  const options = createMemo(() => [MAIN_WORKTREE, ...sandboxes(), CREATE_WORKTREE])
-  const current = createMemo(() => {
-    const selection = props.worktree
-    if (options().includes(selection)) return selection
-    return MAIN_WORKTREE
-  })
-  const projectRoot = createMemo(() => sync.project?.worktree ?? sdk.directory)
-  const isWorktree = createMemo(() => {
-    const project = sync.project
-    if (!project) return false
-    return sdk.directory !== project.worktree
-  })
+  const quickCards = createMemo((): QuickCard[] => [
+    {
+      icon: "sliders",
+      accentWell: true,
+      title: language.t("session.new.quickStrip.diagnose.title"),
+      sub: language.t("session.new.quickStrip.diagnose.sub"),
+      prompt: language.t("home.quick.diagnose"),
+    },
+    {
+      icon: "bubble-5",
+      accentWell: false,
+      title: language.t("session.new.quickStrip.explain.title"),
+      sub: language.t("session.new.quickStrip.explain.sub"),
+      prompt: language.t("home.quick.explain"),
+    },
+    {
+      icon: "terminal",
+      accentWell: false,
+      title: language.t("session.new.quickStrip.tests.title"),
+      sub: language.t("session.new.quickStrip.tests.sub"),
+      prompt: language.t("home.quick.tests"),
+    },
+    {
+      icon: "pencil-line",
+      accentWell: false,
+      title: language.t("session.new.quickStrip.refactor.title"),
+      sub: language.t("session.new.quickStrip.refactor.sub"),
+      prompt: language.t("home.quick.refactor"),
+    },
+    {
+      icon: "circle-ban-sign",
+      accentWell: false,
+      title: language.t("session.new.quickStrip.security.title"),
+      sub: language.t("session.new.quickStrip.security.sub"),
+      prompt: language.t("home.quick.security"),
+    },
+    {
+      icon: "magnifying-glass",
+      accentWell: false,
+      title: language.t("session.new.quickStrip.onboard.title"),
+      sub: language.t("session.new.quickStrip.onboard.sub"),
+      prompt: language.t("home.quick.onboard"),
+    },
+  ])
 
-  const label = (value: string) => {
-    if (value === MAIN_WORKTREE) {
-      if (isWorktree()) return language.t("session.new.worktree.main")
-      const branch = sync.data.vcs?.branch
-      if (branch) return language.t("session.new.worktree.mainWithBranch", { branch })
-      return language.t("session.new.worktree.main")
-    }
-
-    if (value === CREATE_WORKTREE) return language.t("session.new.worktree.create")
-
-    return getFilename(value)
+  function applyQuickPrompt(text: string) {
+    const t = text.trim()
+    if (!t || !prompt.ready()) return
+    prompt.set([{ type: "text", content: t, start: 0, end: t.length }], t.length)
   }
 
   return (
-    <div class={ROOT_CLASS}>
-      <div class="h-12 shrink-0" aria-hidden />
-      <div class="flex-1 px-6 pb-30 flex items-center justify-center text-center">
-        <div class="w-full max-w-200 flex flex-col items-center text-center gap-4">
-          <div class="flex flex-col items-center gap-6">
-            <Mark class="w-10" />
-            <div class="text-20-medium text-text-strong">{language.t("session.new.title")}</div>
-          </div>
-          <div class="w-full flex flex-col gap-4 items-center">
-            <div class="flex items-start justify-center gap-3 min-h-5">
-              <div class="text-12-medium text-text-weak select-text leading-5 min-w-0 max-w-160 break-words text-center">
-                {getDirectory(projectRoot())}
-                <span class="text-text-strong">{getFilename(projectRoot())}</span>
+    <div class="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <div
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+        aria-hidden
+      >
+        <div
+          class="absolute -left-20 top-0 h-80 w-80 rounded-full opacity-30 blur-3xl"
+          style={{
+            background:
+              "radial-gradient(circle, color-mix(in srgb, var(--border-strong-selected) 45%, transparent) 0%, transparent 70%)",
+          }}
+        />
+        <div
+          class="absolute -right-16 top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
+          style={{
+            background:
+              "radial-gradient(circle, color-mix(in srgb, var(--border-strong-base) 50%, transparent) 0%, transparent 65%)",
+          }}
+        />
+        <div
+          class="absolute bottom-0 left-1/2 h-48 w-[120%] -translate-x-1/2 opacity-20"
+          style={{
+            background:
+              "radial-gradient(ellipse 50% 100% at 50% 100%, color-mix(in srgb, var(--border-strong-selected) 28%, transparent), transparent)",
+          }}
+        />
+      </div>
+
+      <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+        <div class="h-3 shrink-0" aria-hidden />
+
+        <div class="mx-auto flex w-full max-w-4xl flex-col items-center gap-8 px-4 pb-28 pt-20 md:px-6">
+          <h1 class="w-full max-w-lg text-center text-20-medium text-text-strong tracking-tight md:text-[1.375rem] md:font-semibold">
+            {language.t("session.new.title")}
+          </h1>
+
+          <Show when={!stripDismissed()}>
+            <section class="session-quick-strip w-full" aria-label={language.t("session.new.quickStrip.title")}>
+              <div class="session-quick-strip-header">
+                <h2 class="session-quick-strip-title">{language.t("session.new.quickStrip.title")}</h2>
+                <IconButton
+                  icon="close-small"
+                  variant="ghost"
+                  class="shrink-0 rounded-lg size-8"
+                  aria-label={language.t("session.new.quickStrip.close")}
+                  onClick={() => setStripDismissed(true)}
+                />
               </div>
-            </div>
-            <div class="flex items-start justify-center gap-1.5 min-h-5">
-              <Icon name="branch" size="small" class="mt-0.5 shrink-0" />
-              <div class="text-12-medium text-text-weak select-text leading-5 min-w-0 max-w-160 break-words text-center">
-                {label(current())}
+              <div class="session-quick-strip-grid">
+                <For each={quickCards()}>
+                  {(card) => (
+                    <button
+                      type="button"
+                      class="session-quick-strip-card"
+                      onClick={() => applyQuickPrompt(card.prompt)}
+                    >
+                      <div
+                        classList={{
+                          "session-quick-strip-icon-well": true,
+                          "session-quick-strip-icon-well--accent": card.accentWell,
+                        }}
+                      >
+                        <Icon name={card.icon} size="normal" />
+                      </div>
+                      <div class="min-w-0 flex flex-col gap-0.5">
+                        <span class="text-14-medium text-text-strong leading-snug">{card.title}</span>
+                        <span class="text-12-regular text-text-weak leading-snug line-clamp-2">{card.sub}</span>
+                      </div>
+                    </button>
+                  )}
+                </For>
               </div>
-            </div>
-            <Show when={sync.project}>
-              {(project) => (
-                <div class="flex items-start justify-center gap-3 min-h-5">
-                  <div class="text-12-medium text-text-weak leading-5 min-w-0 max-w-160 break-words text-center">
-                    {language.t("session.new.lastModified")}&nbsp;
-                    <span class="text-text-strong">
-                      {DateTime.fromMillis(project().time.updated ?? project().time.created)
-                        .setLocale(language.intl())
-                        .toRelative()}
-                    </span>
+            </section>
+          </Show>
+
+          <div class="session-diagnose-cta-card w-full border border-border-weak-base bg-gradient-to-br from-surface-base to-background-base p-4 shadow-xs-border-base md:p-5">
+            <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div class="flex gap-3 text-left">
+                <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-inset-base text-text-strong">
+                  <Icon name="sliders" size="normal" />
+                </div>
+                <div>
+                  <div class="text-14-medium text-text-strong">{language.t("session.new.diagnoseCta")}</div>
+                  <div class="text-12-regular text-text-weak mt-0.5 max-w-md leading-snug">
+                    {language.t("session.new.diagnoseHint")}
                   </div>
                 </div>
-              )}
-            </Show>
+              </div>
+              <Button
+                size="large"
+                icon="arrow-right"
+                class="shrink-0 w-full md:w-auto"
+                onClick={() => navigate("/diagnose")}
+              >
+                {language.t("home.articles.read")}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

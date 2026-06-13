@@ -43,7 +43,13 @@ bun run dev
 bun run dev:desktop
 ```
 
-### 3. Type Checking
+### 3. Desktop Installer Build (Tauri Bundle)
+
+```bash
+bun run build:desktop
+```
+
+### 4. Type Checking
 
 ```bash
 bun run typecheck
@@ -60,9 +66,15 @@ bun --cwd packages/app dev
 # Desktop package frontend (Vite only)
 bun --cwd packages/desktop dev
 
-# Desktop package full build
+# Desktop package frontend production build only (no installer)
 bun --cwd packages/desktop build
+
+# Desktop installer build (.exe via NSIS on Windows)
+bun --cwd packages/desktop tauri build
 ```
+
+
+bun --cws packages/desktop tauri build
 
 ## Build
 

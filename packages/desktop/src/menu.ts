@@ -120,10 +120,6 @@ export async function createMenu(trigger: (id: string) => void) {
             text: t("desktop.menu.view.toggleTerminal"),
             accelerator: "Ctrl+`",
           }),
-          await MenuItem.new({
-            action: () => trigger("fileTree.toggle"),
-            text: t("desktop.menu.view.toggleFileTree"),
-          }),
           await PredefinedMenuItem.new({
             item: "Separator",
           }),
@@ -158,11 +154,11 @@ export async function createMenu(trigger: (id: string) => void) {
         items: [
           // missing native macos search
           await MenuItem.new({
-            action: () => openUrl("https://opencode.ai/docs"),
+            action: () => openUrl("https://zapfix.ai/docs"),
             text: t("desktop.menu.help.documentation"),
           }),
           await MenuItem.new({
-            action: () => openUrl("https://discord.com/invite/opencode"),
+            action: () => openUrl("https://zapfix.ai/support"),
             text: t("desktop.menu.help.supportForum"),
           }),
           await PredefinedMenuItem.new({
@@ -175,11 +171,11 @@ export async function createMenu(trigger: (id: string) => void) {
             item: "Separator",
           }),
           await MenuItem.new({
-            action: () => openUrl("https://github.com/anomalyco/opencode/issues/new?template=feature_request.yml"),
+            action: () => openUrl("https://zapfix.ai/feedback"),
             text: t("desktop.menu.help.shareFeedback"),
           }),
           await MenuItem.new({
-            action: () => openUrl("https://github.com/anomalyco/opencode/issues/new?template=bug_report.yml"),
+            action: () => openUrl("https://zapfix.ai/bug-report"),
             text: t("desktop.menu.help.reportBug"),
           }),
         ],

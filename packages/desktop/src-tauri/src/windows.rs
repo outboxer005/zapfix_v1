@@ -60,9 +60,9 @@ impl MainWindow {
         .maximized(true)
         .initialization_script(format!(
             r#"
-            window.__OPENCODE__ ??= {{}};
-            window.__OPENCODE__.updaterEnabled = {UPDATER_ENABLED};
-            window.__OPENCODE__.wsl = {wsl_enabled};
+                        window.__ZAPFIX__ ??= {{}};
+                        window.__ZAPFIX__.updaterEnabled = {UPDATER_ENABLED};
+                        window.__ZAPFIX__.wsl = {wsl_enabled};
           "#
         ));
 

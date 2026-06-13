@@ -26,7 +26,7 @@
     align-items: flex-start;
     align-self: stretch;
     min-width: 0;
-    gap: 18px;
+    gap: 1.125rem;
     overflow-anchor: none;
   }
 
@@ -84,7 +84,8 @@
     display: flex;
     flex-direction: column;
     align-self: stretch;
-    gap: 12px;
+    gap: 0.875rem;
+    padding-bottom: 0.125rem;
 
     > :first-child > [data-component="markdown"]:first-child {
       margin-top: 0;

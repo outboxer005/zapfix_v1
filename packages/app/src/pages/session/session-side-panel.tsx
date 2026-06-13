@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createMemo, onCleanup, type JSX } from "solid-js"
+import { For, Match, Show, Switch, batch, createEffect, createMemo, onCleanup, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Tabs } from "@opencode-ai/ui/tabs"
@@ -143,6 +143,24 @@ export function SessionSidePanel(props: {
   const activeTab = tabState.activeTab
   const activeFileTab = tabState.activeFileTab
 
+  /** Collapse review/files panel; if Review was the active tab, focus another tab. */
+  const closeReviewTab = () => {
+    batch(() => {
+      view().reviewPanel.close()
+      if (tabs().active() !== "review") return
+      const firstFile = openedTabs()[0]
+      if (firstFile) {
+        tabs().setActive(firstFile)
+        return
+      }
+      if (contextOpen()) {
+        tabs().setActive("context")
+        return
+      }
+      tabs().setActive(undefined)
+    })
+  }
+
   const fileTreeTab = () => layout.fileTree.tab()
 
   const setFileTreeTabValue = (value: string) => {
@@ -242,7 +260,30 @@ export function SessionSidePanel(props: {
                       }}
                     >
                       <Show when={reviewTab()}>
-                        <Tabs.Trigger value="review">
+                        <Tabs.Trigger
+                          value="review"
+                          closeButton={
+                            <TooltipKeybind
+                              title={language.t("session.tab.closeReview")}
+                              keybind={command.keybind("tab.close")}
+                              placement="bottom"
+                              gutter={10}
+                            >
+                              <IconButton
+                                icon="close-small"
+                                variant="ghost"
+                                class="h-5 w-5"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  closeReviewTab()
+                                }}
+                                aria-label={language.t("session.tab.closeReview")}
+                              />
+                            </TooltipKeybind>
+                          }
+                          hideCloseButton
+                          onMiddleClick={closeReviewTab}
+                        >
                           <div class="flex items-center gap-1.5">
                             <div>{language.t("session.tab.review")}</div>
                             <Show when={hasReview()}>

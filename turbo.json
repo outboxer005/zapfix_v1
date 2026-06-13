@@ -1,5 +1,4 @@
 {
-  "$schema": "https://v2-8-13.turborepo.dev/schema.json",
   "globalEnv": ["CI", "OPENCODE_DISABLE_SHARE"],
   "globalPassThroughEnv": ["CI", "OPENCODE_DISABLE_SHARE"],
   "tasks": {
@@ -7,14 +6,6 @@
     "build": {
       "dependsOn": [],
       "outputs": ["dist/**"]
-    },
-    "opencode#test": {
-      "dependsOn": ["^build"],
-      "outputs": []
-    },
-    "@opencode-ai/app#test": {
-      "dependsOn": ["^build"],
-      "outputs": []
     }
   }
 }

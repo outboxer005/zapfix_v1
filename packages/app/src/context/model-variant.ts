@@ -18,6 +18,24 @@ type VariantInput = {
   configured: string | undefined
 }
 
+const THINKING_PRIORITY = ["minimal", "low", "medium", "high", "max", "thinking", "reasoning", "deep"] as const
+
+const rankVariant = (value: string) => {
+  const key = value.toLowerCase()
+  const index = THINKING_PRIORITY.findIndex((item) => item === key)
+  if (index >= 0) return index
+  return THINKING_PRIORITY.length
+}
+
+const orderVariants = (variants: string[]) =>
+  variants
+    .slice()
+    .sort((a, b) => {
+      const diff = rankVariant(a) - rankVariant(b)
+      if (diff !== 0) return diff
+      return a.localeCompare(b)
+    })
+
 export function getConfiguredAgentVariant(input: { agent: Agent | undefined; model: Model | undefined }) {
   if (!input.agent?.variant) return undefined
   if (!input.agent.model) return undefined
@@ -36,17 +54,16 @@ export function resolveModelVariant(input: VariantInput) {
 }
 
 export function cycleModelVariant(input: VariantInput) {
-  if (input.variants.length === 0) return undefined
-  if (input.selected === null) return input.variants[0]
-  if (input.selected && input.variants.includes(input.selected)) {
-    const index = input.variants.indexOf(input.selected)
-    if (index === input.variants.length - 1) return undefined
-    return input.variants[index + 1]
+  const variants = orderVariants(input.variants)
+  if (variants.length === 0) return undefined
+  if (input.selected === null) return variants[0]
+  if (input.selected && variants.includes(input.selected)) {
+    const index = variants.indexOf(input.selected)
+    return variants[(index + 1) % variants.length]
   }
-  if (input.configured && input.variants.includes(input.configured)) {
-    const index = input.variants.indexOf(input.configured)
-    if (index === input.variants.length - 1) return input.variants[0]
-    return input.variants[index + 1]
+  if (input.configured && variants.includes(input.configured)) {
+    const index = variants.indexOf(input.configured)
+    return variants[(index + 1) % variants.length]
   }
-  return input.variants[0]
+  return variants[0]
 }

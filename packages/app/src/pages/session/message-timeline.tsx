@@ -566,19 +566,21 @@ export function MessageTimeline(props: {
     >
       <div class="relative w-full h-full min-w-0">
         <div
-          class="absolute left-1/2 -translate-x-1/2 bottom-6 z-[60] pointer-events-none transition-all duration-200 ease-out"
+          class="absolute left-1/2 -translate-x-1/2 bottom-7 z-[60] pointer-events-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           classList={{
             "opacity-100 translate-y-0 scale-100":
               props.scroll.overflow && !props.scroll.bottom && !staging.isStaging(),
-            "opacity-0 translate-y-2 scale-95 pointer-events-none":
+            "opacity-0 translate-y-3 scale-90 pointer-events-none":
               !props.scroll.overflow || props.scroll.bottom || staging.isStaging(),
           }}
         >
           <button
-            class="pointer-events-auto size-8 flex items-center justify-center rounded-full bg-background-base border border-border-base shadow-sm text-text-base hover:bg-background-stronger transition-colors"
+            type="button"
+            class="pointer-events-auto flex size-10 items-center justify-center rounded-full border border-border-weak-base bg-surface-base text-text-strong shadow-md backdrop-blur-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:bg-surface-raised-base-hover hover:border-border-strong-base/30 hover:shadow-lg motion-reduce:transition-none active:scale-[0.97]"
+            aria-label={language.t("session.messages.jumpToLatest")}
             onClick={props.onResumeScroll}
           >
-            <Icon name="arrow-down-to-line" />
+            <Icon name="arrow-down-to-line" size="normal" class="text-icon-base" />
           </button>
         </div>
         <ScrollView
@@ -638,10 +640,8 @@ export function MessageTimeline(props: {
               <div
                 data-session-title
                 classList={{
-                  "sticky top-0 z-30 bg-[linear-gradient(to_bottom,var(--background-stronger)_48px,transparent)]": true,
-                  "w-full": true,
-                  "pb-4": true,
-                  "pl-2 pr-3 md:pl-4 md:pr-3": true,
+                  "sticky top-0 z-30 w-full pb-4 pl-2 pr-3 md:pl-4 md:pr-3": true,
+                  "border-b border-border-weaker-base/80 bg-background-stronger/88 backdrop-blur-md backdrop-saturate-150 supports-[backdrop-filter]:bg-background-stronger/75": true,
                   "md:max-w-200 md:mx-auto 2xl:max-w-[1000px]": props.centered,
                 }}
               >
@@ -679,7 +679,7 @@ export function MessageTimeline(props: {
                           when={title.editing}
                           fallback={
                             <h1
-                              class="text-14-medium text-text-strong truncate grow-1 min-w-0"
+                              class="text-14-medium tracking-tight text-text-strong truncate grow-1 min-w-0 md:text-16-medium"
                               onDblClick={openTitleEditor}
                             >
                               {titleValue()}
@@ -896,11 +896,11 @@ export function MessageTimeline(props: {
             </Show>
             <div
               role="log"
-              class="flex flex-col gap-12 items-start justify-start pb-16 transition-[margin]"
+              class="zapfix-chat-turn-stack flex flex-col gap-14 items-start justify-start px-0.5 pb-20 transition-[margin]"
               classList={{
                 "w-full": true,
                 "md:max-w-200 md:mx-auto 2xl:max-w-[1000px]": props.centered,
-                "mt-0.5": props.centered,
+                "mt-1": props.centered,
                 "mt-0": !props.centered,
               }}
             >

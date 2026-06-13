@@ -1819,9 +1819,12 @@ NOTE: At any point in time through this workflow you should feel free to ask the
     const shellMatches = ConfigMarkdown.shell(template)
     if (shellMatches.length > 0) {
       const sh = Shell.preferred()
+      const isCmd = sh.toLowerCase().endsWith("cmd.exe")
+      const isPwsh = sh.toLowerCase().endsWith("powershell.exe") || sh.toLowerCase().endsWith("pwsh.exe")
       const results = await Promise.all(
         shellMatches.map(async ([, cmd]) => {
-          const out = await Process.text([cmd], { shell: sh, nothrow: true })
+          const args = isCmd ? ["/d", "/s", "/c", cmd] : (isPwsh ? ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd] : ["-c", cmd])
+          const out = await Process.text([sh, ...args], { nothrow: true })
           return out.text
         }),
       )

@@ -48,9 +48,11 @@ import { ErrorPage } from "./pages/error"
 import { useCheckServerHealth } from "./utils/server-health"
 
 const HomeRoute = lazy(() => import("@/pages/home"))
+const ArticlesRoute = lazy(() => import("@/pages/articles"))
 const Session = lazy(() => import("@/pages/session"))
 const DiagnosticsRoute = lazy(() => import("@/pages/diagnostics"))
 const FullDiagnosticsRoute = lazy(() => import("@/pages/full-diagnostics"))
+const AdminDashboardRoute = lazy(() => import("@/pages/admin-dashboard"))
 const Loading = () => <div class="size-full" />
 
 const SessionRoute = () => (
@@ -68,7 +70,7 @@ function UiI18nBridge(props: ParentProps) {
 
 declare global {
   interface Window {
-    __OPENCODE__?: {
+    __ZAPFIX__?: {
       updaterEnabled?: boolean
       deepLinks?: string[]
       wsl?: boolean
@@ -296,7 +298,9 @@ export function AppInterface(props: {
                 root={(routerProps) => <RouterRoot appChildren={props.children}>{routerProps.children}</RouterRoot>}
               >
                 <Route path="/" component={HomeRoute} />
+                <Route path="/articles" component={ArticlesRoute} />
                 <Route path="/diagnose" component={FullDiagnosticsRoute} />
+                <Route path="/admin" component={AdminDashboardRoute} />
                 <Route path="/:dir" component={DirectoryLayout}>
                   <Route path="/" component={SessionIndexRoute} />
                   <Route path="/session/:id?" component={SessionRoute} />

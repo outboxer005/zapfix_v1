@@ -57,6 +57,14 @@ import { formatServerError } from "@/utils/server-errors"
 
 const emptyUserMessages: UserMessage[] = []
 const emptyFollowups: (FollowupDraft & { id: string })[] = []
+const DIAGNOSE_OPTIMIZE_PROMPT = [
+  "Run a full system diagnosis in this chat and execute all safe optimization commands automatically.",
+  "Then provide a clear summary with:",
+  "1. Which commands were executed",
+  "2. What was optimized",
+  "3. Any commands skipped and why",
+  "4. Final system status",
+].join("\n")
 
 type SessionHistoryWindowInput = {
   sessionID: () => string | undefined
@@ -312,7 +320,7 @@ export default function Page() {
   const prompt = usePrompt()
   const comments = useComments()
   const terminal = useTerminal()
-  const [searchParams, setSearchParams] = useSearchParams<{ prompt?: string }>()
+  const [searchParams, setSearchParams] = useSearchParams<{ prompt?: string; diagnose?: string }>()
   const { params, sessionKey, tabs, view } = useSessionLayout()
 
   createEffect(() => {
@@ -324,6 +332,50 @@ export default function Page() {
       if (!text) return
       prompt.set([{ type: "text", content: text, start: 0, end: text.length }], text.length)
       setSearchParams({ ...searchParams, prompt: undefined })
+    })
+  })
+
+  createEffect(() => {
+    const action = searchParams.diagnose
+    const sessionID = params.id
+    if (action !== "optimize" || !sessionID) return
+
+    setSearchParams({ ...searchParams, diagnose: undefined })
+
+    const currentModel = local.model.current()
+    const currentAgent = local.agent.current()
+    if (!currentModel || !currentAgent) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: "Select a model and agent before running Diagnose.",
+      })
+      return
+    }
+
+    const text = DIAGNOSE_OPTIMIZE_PROMPT
+    const messagePrompt = [{ type: "text" as const, content: text, start: 0, end: text.length }]
+
+    void sendFollowupDraft({
+      client: sdk.client,
+      sync,
+      globalSync,
+      optimisticBusy: true,
+      draft: {
+        sessionID,
+        sessionDirectory: sdk.directory,
+        prompt: messagePrompt,
+        context: [],
+        agent: currentAgent.name,
+        model: { providerID: currentModel.provider.id, modelID: currentModel.id },
+        variant: local.model.variant.current(),
+      },
+    }).catch((err) => {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(err, language.t),
+      })
     })
   })
 

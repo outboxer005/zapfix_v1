@@ -38,15 +38,14 @@ export const DeveloperRequirements = {
       {
         id: "version-control",
         category: "tools",
-        title: "Version Control (Git)",
-        description: "Essential for tracking code changes and collaboration",
+        title: "Version Control",
+        description: "Essential for tracking code changes and collaboration workflows",
         importance: "critical",
         fulfilled: true,
-        suggestion: "Ensure Git is installed and configured with your name and email",
+        suggestion: "Ensure your workspace has a reliable backup and history strategy",
         relatedCommands: [
-          "git --version",
-          "git config --global user.name 'Your Name'",
-          "git config --global user.email 'your@email.com'",
+          "dir",
+          "echo workspace ready",
         ],
       },
       {
@@ -340,16 +339,16 @@ export const DeveloperRequirements = {
         { command: "npm run dev", description: "Start development server" },
         { command: "npm run lint", description: "Run code linter" },
         { command: "npm test", description: "Run tests" },
-        { command: "git status", description: "Check git status" },
-        { command: "git add .", description: "Stage all changes" },
-        { command: "git commit -m 'message'", description: "Commit changes" },
+        { command: "npm run typecheck", description: "Run type checks" },
+        { command: "bun run build", description: "Build app" },
+        { command: "echo daily checks complete", description: "Mark local daily checklist" },
       ],
       maintenance: [
         { command: "npm audit", description: "Check for vulnerabilities" },
         { command: "npm update", description: "Update dependencies" },
         { command: "npm outdated", description: "List outdated packages" },
         { command: "npm cache clean --force", description: "Clean npm cache" },
-        { command: "git gc", description: "Optimize git repository" },
+        { command: "bun pm cache rm", description: "Clean bun cache" },
       ],
       debugging: [
         { command: "node --inspect app.js", description: "Debug Node.js with inspector" },
@@ -361,7 +360,7 @@ export const DeveloperRequirements = {
         { command: "npm audit fix", description: "Fix vulnerabilities" },
         { command: "npm audit fix --force", description: "Force fix vulnerabilities" },
         { command: "npm ci", description: "Clean install dependencies" },
-        { command: "git log --all", description: "Review all commits" },
+        { command: "npm ls", description: "Inspect installed dependency tree" },
       ],
       performance: [
         { command: "npm run build", description: "Build for production" },
@@ -380,7 +379,7 @@ export const DeveloperRequirements = {
     return [
       "npm install",
       "npm run prepare",
-      "git config --global core.autocrlf true",
+      "npm run typecheck",
       "npm run lint:fix",
       "npm test",
       "npm run build",
@@ -394,12 +393,11 @@ export const DeveloperRequirements = {
     return [
       "node --version",
       "npm --version",
-      "git --version",
       "npm config get registry",
       "echo $PATH",
       "which node",
       "which npm",
-      "which git",
+      "where node",
     ]
   },
 

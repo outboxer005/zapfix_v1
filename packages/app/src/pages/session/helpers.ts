@@ -60,6 +60,7 @@ export const createSessionTabs = (input: TabsInput) => {
   const closableTab = createMemo(() => {
     const active = activeTab()
     if (active === "context") return active
+    if (active === "review" && review()) return active
     if (!openedTabs().includes(active)) return
     return active
   })

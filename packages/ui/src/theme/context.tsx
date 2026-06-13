@@ -8,13 +8,13 @@ import type { DesktopTheme } from "./types"
 export type ColorScheme = "light" | "dark" | "system"
 
 const STORAGE_KEYS = {
-  THEME_ID: "opencode-theme-id",
-  COLOR_SCHEME: "opencode-color-scheme",
-  THEME_CSS_LIGHT: "opencode-theme-css-light",
-  THEME_CSS_DARK: "opencode-theme-css-dark",
+  THEME_ID: "zapfix-theme-id",
+  COLOR_SCHEME: "zapfix-color-scheme",
+  THEME_CSS_LIGHT: "zapfix-theme-css-light",
+  THEME_CSS_DARK: "zapfix-theme-css-dark",
 } as const
 
-const THEME_STYLE_ID = "oc-theme"
+const THEME_STYLE_ID = "zf-theme"
 
 function normalize(id: string | null | undefined) {
   return id === "oc-1" ? "oc-2" : id

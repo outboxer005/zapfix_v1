@@ -13,6 +13,10 @@ import { useSync } from "./sync"
 
 export type ModelKey = { providerID: string; modelID: string }
 
+const PREFERRED_AGENT_SEQUENCE = ["explain", "execute"] as const
+
+const normalizeAgentName = (value: string) => value.trim().toLowerCase()
+
 type State = {
   agent?: string
   model?: ModelKey
@@ -62,7 +66,19 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const models = useModels()
 
     const id = createMemo(() => params.id || undefined)
-    const list = createMemo(() => sync.data.agent.filter((item) => item.mode !== "subagent" && !item.hidden))
+    const list = createMemo(() => {
+      const visible = sync.data.agent.filter((item) => item.mode !== "subagent" && !item.hidden)
+      const preferred = visible.filter((item) =>
+        PREFERRED_AGENT_SEQUENCE.includes(normalizeAgentName(item.name) as (typeof PREFERRED_AGENT_SEQUENCE)[number]),
+      )
+      if (preferred.length === 0) return visible
+
+      const preferredMap = new Map(preferred.map((item) => [normalizeAgentName(item.name), item] as const))
+      const preferredOrdered = PREFERRED_AGENT_SEQUENCE.map((name) => preferredMap.get(name)).filter(
+        (item): item is (typeof visible)[number] => Boolean(item),
+      )
+      return preferredOrdered.length > 0 ? preferredOrdered : preferred
+    })
     const connected = createMemo(() => new Set(providers.connected().map((item) => item.id)))
 
     const [saved, setSaved] = persisted(

@@ -13,10 +13,10 @@ import { useSync } from "@/context/sync"
 import { useTerminal } from "@/context/terminal"
 import { DialogSelectFile } from "@/components/dialog-select-file"
 import { DialogSelectModel } from "@/components/dialog-select-model"
-import { DialogSelectMcp } from "@/components/dialog-select-mcp"
 import { DialogFork } from "@/components/dialog-fork"
 import { showToast } from "@opencode-ai/ui/toast"
 import { findLast } from "@opencode-ai/util/array"
+import { batch } from "solid-js"
 import { createSessionTabs } from "@/pages/session/helpers"
 import { extractPromptFromParts } from "@/utils/prompt"
 import { UserMessage } from "@opencode-ai/sdk/v2"
@@ -74,6 +74,8 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   })
   const activeFileTab = tabState.activeFileTab
   const closableTab = tabState.closableTab
+  const openedTabs = tabState.openedTabs
+  const contextOpen = tabState.contextOpen
 
   const idle = { type: "idle" as const }
   const status = () => sync.data.session_status[params.id ?? ""] ?? idle
@@ -123,7 +125,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const viewCommand = withCategory(language.t("command.category.view"))
   const terminalCommand = withCategory(language.t("command.category.terminal"))
   const modelCommand = withCategory(language.t("command.category.model"))
-  const mcpCommand = withCategory(language.t("command.category.mcp"))
   const agentCommand = withCategory(language.t("command.category.agent"))
   const permissionsCommand = withCategory(language.t("command.category.permissions"))
 
@@ -267,6 +268,17 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         onSelect: () => {
           const tab = closableTab()
           if (!tab) return
+          if (tab === "review") {
+            batch(() => {
+              view().reviewPanel.close()
+              if (tabs().active() !== "review") return
+              const firstFile = openedTabs()[0]
+              if (firstFile) tabs().setActive(firstFile)
+              else if (contextOpen()) tabs().setActive("context")
+              else tabs().setActive(undefined)
+            })
+            return
+          }
           tabs().close(tab)
         },
       }),
@@ -300,18 +312,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         keybind: "ctrl+`",
         slash: "terminal",
         onSelect: () => view().terminal.toggle(),
-      }),
-      viewCommand({
-        id: "review.toggle",
-        title: language.t("command.review.toggle"),
-        keybind: "mod+shift+r",
-        onSelect: () => view().reviewPanel.toggle(),
-      }),
-      viewCommand({
-        id: "fileTree.toggle",
-        title: language.t("command.fileTree.toggle"),
-        keybind: "mod+\\",
-        onSelect: () => layout.fileTree.toggle(),
       }),
       viewCommand({
         id: "input.focus",
@@ -352,14 +352,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         keybind: "mod+'",
         slash: "model",
         onSelect: () => dialog.show(() => <DialogSelectModel model={local.model} />),
-      }),
-      mcpCommand({
-        id: "mcp.toggle",
-        title: language.t("command.mcp.toggle"),
-        description: language.t("command.mcp.toggle.description"),
-        keybind: "mod+;",
-        slash: "mcp",
-        onSelect: () => dialog.show(() => <DialogSelectMcp />),
       }),
       agentCommand({
         id: "agent.cycle",

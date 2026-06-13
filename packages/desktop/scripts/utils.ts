@@ -46,10 +46,15 @@ export function getCurrentSidecar(target = RUST_TARGET) {
 
 export async function copyBinaryToSidecarFolder(source: string, target = RUST_TARGET) {
   await $`mkdir -p src-tauri/sidecars`
-  const dest = windowsify(`src-tauri/sidecars/opencode-cli-${target}`)
-  await $`cp ${source} ${dest}`
+  const destNames = [
+    windowsify(`src-tauri/sidecars/opencode-cli-${target}`),
+    windowsify(`src-tauri/sidecars/zapfix-cli-${target}`),
+  ]
 
-  console.log(`Copied ${source} to ${dest}`)
+  for (const dest of destNames) {
+    await $`cp ${source} ${dest}`
+    console.log(`Copied ${source} to ${dest}`)
+  }
 }
 
 export function windowsify(path: string) {

@@ -21,7 +21,117 @@ import { Plugin } from "@/plugin"
 const MAX_METADATA_LENGTH = 30_000
 const DEFAULT_TIMEOUT = Flag.OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS || 2 * 60 * 1000
 
+const MAX_WINDOWS_PATH_LEN = 240
+
 export const log = Log.create({ service: "bash-tool" })
+
+const quotePsSingle = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+const makeTempOutPath = () => {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const file = `opencode-elevated-${id}.log`
+  const base = process.env.TEMP || process.env.TMP || "C:\\Windows\\Temp"
+  const full = path.join(base, file)
+  // Keep command lines under practical limits on older Windows APIs.
+  return full.length > MAX_WINDOWS_PATH_LEN ? path.join("C:\\Windows\\Temp", file) : full
+}
+
+async function runWindowsElevated(opts: {
+  command: string
+  cwd: string
+  timeout: number
+  env: NodeJS.ProcessEnv
+  abort: AbortSignal
+  onData: (chunk: Buffer) => void
+}) {
+  const stdoutPath = makeTempOutPath()
+  const stderrPath = makeTempOutPath().replace(/\.log$/i, "-err.log")
+
+  const shellPath = Shell.acceptable()
+  const elevatedCmd =
+    shellPath.toLowerCase().includes("bash") || shellPath.toLowerCase().endsWith("sh")
+      ? `\"${shellPath.replaceAll('"', '\\"')}\" -lc \"${opts.command.replaceAll('"', '\\"')}\"`
+      : opts.command
+
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `$workdir = ${quotePsSingle(opts.cwd)}`,
+    `$stdoutPath = ${quotePsSingle(stdoutPath)}`,
+    `$stderrPath = ${quotePsSingle(stderrPath)}`,
+    `$cmd = ${quotePsSingle(elevatedCmd)}`,
+    "New-Item -ItemType Directory -Force -Path ([System.IO.Path]::GetDirectoryName($stdoutPath)) | Out-Null",
+    "if (Test-Path $stdoutPath) { Remove-Item -Force $stdoutPath }",
+    "if (Test-Path $stderrPath) { Remove-Item -Force $stderrPath }",
+    `$args = @('/d', '/s', '/c', $cmd + ' 1>"' + $stdoutPath + '" 2>"' + $stderrPath + '"')`,
+    "$proc = Start-Process -FilePath 'cmd.exe' -ArgumentList $args -WorkingDirectory $workdir -Verb RunAs -PassThru -WindowStyle Hidden -Wait",
+    "exit $proc.ExitCode",
+  ].join("; ")
+
+  const proc = spawn(process.env.windir ? `${process.env.windir}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe` : "powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], {
+    cwd: opts.cwd,
+    env: opts.env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  })
+
+  let timedOut = false
+  let aborted = false
+  let exited = false
+
+  const abortHandler = () => {
+    aborted = true
+    proc.kill("SIGTERM")
+  }
+
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true
+    proc.kill("SIGTERM")
+  }, opts.timeout + 100)
+
+  if (opts.abort.aborted) abortHandler()
+  else opts.abort.addEventListener("abort", abortHandler, { once: true })
+
+  const exitCode = await new Promise<number>((resolve, reject) => {
+    proc.once("exit", (code) => {
+      exited = true
+      resolve(code ?? 1)
+    })
+    proc.once("error", (error) => {
+      exited = true
+      reject(error)
+    })
+  }).finally(() => {
+    opts.abort.removeEventListener("abort", abortHandler)
+    clearTimeout(timeoutTimer)
+  })
+
+  if (!exited) {
+    proc.kill("SIGTERM")
+  }
+
+  let output = ""
+  const append = (text: string) => {
+    if (!text) return
+    const chunk = Buffer.from(text)
+    output += text
+    opts.onData(chunk)
+  }
+
+  const [stdout, stderr] = await Promise.all([
+    fs.readFile(stdoutPath, "utf8").catch(() => ""),
+    fs.readFile(stderrPath, "utf8").catch(() => ""),
+  ])
+
+  append(stdout)
+  append(stderr)
+
+  await Promise.all([
+    fs.unlink(stdoutPath).catch(() => undefined),
+    fs.unlink(stderrPath).catch(() => undefined),
+  ])
+
+  return { output, exitCode, timedOut, aborted }
+}
 
 const resolveWasm = (asset: string) => {
   if (asset.startsWith("file://")) return fileURLToPath(asset)
@@ -63,6 +173,10 @@ export const BashTool = Tool.define("bash", async () => {
     parameters: z.object({
       command: z.string().describe("The command to execute"),
       timeout: z.number().describe("Optional timeout in milliseconds").optional(),
+      elevated: z
+        .boolean()
+        .describe("Windows only. Run command with UAC elevation prompt (Run as administrator)")
+        .optional(),
       workdir: z
         .string()
         .describe(
@@ -81,6 +195,7 @@ export const BashTool = Tool.define("bash", async () => {
         throw new Error(`Invalid timeout value: ${params.timeout}. Timeout must be a positive number.`)
       }
       const timeout = params.timeout ?? DEFAULT_TIMEOUT
+      const elevated = params.elevated ?? false
       const tree = await parser().then((p) => p.parse(params.command))
       if (!tree) {
         throw new Error("Failed to parse command")
@@ -164,25 +279,15 @@ export const BashTool = Tool.define("bash", async () => {
         { cwd, sessionID: ctx.sessionID, callID: ctx.callID },
         { env: {} },
       )
-      const proc = spawn(params.command, {
-        shell,
-        cwd,
-        env: {
-          ...process.env,
-          ...shellEnv.env,
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: process.platform !== "win32",
-        windowsHide: process.platform === "win32",
-      })
-
       let output = ""
+      let exitCode: number | null = null
 
       // Initialize metadata with empty output
       ctx.metadata({
         metadata: {
           output: "",
           description: params.description,
+          elevated,
         },
       })
 
@@ -193,54 +298,109 @@ export const BashTool = Tool.define("bash", async () => {
             // truncate the metadata to avoid GIANT blobs of data (has nothing to do w/ what agent can access)
             output: output.length > MAX_METADATA_LENGTH ? output.slice(0, MAX_METADATA_LENGTH) + "\n\n..." : output,
             description: params.description,
+            elevated,
           },
         })
       }
 
-      proc.stdout?.on("data", append)
-      proc.stderr?.on("data", append)
-
       let timedOut = false
       let aborted = false
-      let exited = false
 
-      const kill = () => Shell.killTree(proc, { exited: () => exited })
-
-      if (ctx.abort.aborted) {
-        aborted = true
-        await kill()
-      }
-
-      const abortHandler = () => {
-        aborted = true
-        void kill()
-      }
-
-      ctx.abort.addEventListener("abort", abortHandler, { once: true })
-
-      const timeoutTimer = setTimeout(() => {
-        timedOut = true
-        void kill()
-      }, timeout + 100)
-
-      await new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          clearTimeout(timeoutTimer)
-          ctx.abort.removeEventListener("abort", abortHandler)
+      if (elevated) {
+        if (process.platform !== "win32") {
+          throw new Error("The elevated flag is currently only supported on Windows")
         }
 
-        proc.once("exit", () => {
-          exited = true
-          cleanup()
-          resolve()
+        const env = {
+          ...process.env,
+          ...shellEnv.env,
+        }
+
+        const abortHandler = () => {
+          aborted = true
+        }
+
+        if (ctx.abort.aborted) aborted = true
+        ctx.abort.addEventListener("abort", abortHandler, { once: true })
+
+        const elevatedResult = await runWindowsElevated({
+          command: params.command,
+          cwd,
+          timeout,
+          env,
+          abort: ctx.abort,
+          onData: append,
+        }).finally(() => {
+          ctx.abort.removeEventListener("abort", abortHandler)
         })
 
-        proc.once("error", (error) => {
-          exited = true
-          cleanup()
-          reject(error)
+        output = elevatedResult.output
+        exitCode = elevatedResult.exitCode
+        timedOut = elevatedResult.timedOut
+        aborted = aborted || elevatedResult.aborted
+      } else {
+        const isCmd = shell.toLowerCase().endsWith("cmd.exe")
+        const isPwsh = shell.toLowerCase().endsWith("powershell.exe") || shell.toLowerCase().endsWith("pwsh.exe")
+        
+        const args = isCmd 
+            ? ["/d", "/s", "/c", params.command] 
+            : (isPwsh ? ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", params.command] : ["-c", params.command])
+
+        const proc = spawn(shell, args, {
+          cwd,
+          env: {
+            ...process.env,
+            ...shellEnv.env,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+          windowsHide: process.platform === "win32",
         })
-      })
+
+        proc.stdout?.on("data", append)
+        proc.stderr?.on("data", append)
+
+        let exited = false
+        const kill = () => Shell.killTree(proc, { exited: () => exited })
+
+        if (ctx.abort.aborted) {
+          aborted = true
+          await kill()
+        }
+
+        const abortHandler = () => {
+          aborted = true
+          void kill()
+        }
+
+        ctx.abort.addEventListener("abort", abortHandler, { once: true })
+
+        const timeoutTimer = setTimeout(() => {
+          timedOut = true
+          void kill()
+        }, timeout + 100)
+
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            clearTimeout(timeoutTimer)
+            ctx.abort.removeEventListener("abort", abortHandler)
+          }
+
+          proc.once("exit", () => {
+            exited = true
+            cleanup()
+            resolve()
+          })
+
+          proc.once("error", (error) => {
+            exited = true
+            cleanup()
+            reject(error)
+          })
+        })
+
+        exitCode = proc.exitCode
+      }
 
       const resultMetadata: string[] = []
 
@@ -260,8 +420,9 @@ export const BashTool = Tool.define("bash", async () => {
         title: params.description,
         metadata: {
           output: output.length > MAX_METADATA_LENGTH ? output.slice(0, MAX_METADATA_LENGTH) + "\n\n..." : output,
-          exit: proc.exitCode,
+          exit: exitCode,
           description: params.description,
+          elevated,
         },
         output,
       }

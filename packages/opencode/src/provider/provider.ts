@@ -1442,7 +1442,9 @@ export namespace Provider {
     return undefined
   }
 
-  const priority = ["gpt-5", "claude-sonnet-4", "big-pickle", "gemini-3-pro"]
+  // ZAPFIX: Prioritize ChatGPT/OpenAI models for PC troubleshooting
+  // GPT models are optimized for technical problem-solving and diagnostic conversations
+  const priority = ["gpt-5", "gpt-4", "gpt-4-turbo", "claude-sonnet-4", "big-pickle", "gemini-3-pro"]
   export function sort<T extends { id: string }>(models: T[]) {
     return sortBy(
       models,

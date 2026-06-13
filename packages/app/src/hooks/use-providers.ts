@@ -4,14 +4,14 @@ import { useParams } from "@solidjs/router"
 import { createMemo } from "solid-js"
 
 export const popularProviders = [
+  "openai",
+  "github-copilot",
+  "openrouter",
+  "google",
+  "anthropic",
+  "vercel",
   "opencode",
   "opencode-go",
-  "anthropic",
-  "github-copilot",
-  "openai",
-  "google",
-  "openrouter",
-  "vercel",
 ]
 const popularProviderSet = new Set(popularProviders)
 
@@ -29,7 +29,12 @@ export function useProviders() {
   return {
     all: () => providers().all,
     default: () => providers().default,
-    popular: () => providers().all.filter((p) => popularProviderSet.has(p.id)),
+    popular: () =>
+      providers()
+        .all
+        .filter((p) => popularProviderSet.has(p.id))
+        .slice()
+        .sort((a, b) => popularProviders.indexOf(a.id) - popularProviders.indexOf(b.id)),
     connected: () => {
       const connected = new Set(providers().connected)
       return providers().all.filter((p) => connected.has(p.id))

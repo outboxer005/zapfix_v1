@@ -16,12 +16,8 @@ import { Skill } from "@/skill"
 
 export namespace SystemPrompt {
   export function provider(model: Provider.Model) {
-    if (model.api.id.includes("gpt-4") || model.api.id.includes("o1") || model.api.id.includes("o3"))
-      return [PROMPT_BEAST]
-    if (model.api.id.includes("gpt")) return [PROMPT_CODEX]
-    if (model.api.id.includes("gemini-")) return [PROMPT_GEMINI]
-    if (model.api.id.includes("claude")) return [PROMPT_ANTHROPIC]
-    if (model.api.id.toLowerCase().includes("trinity")) return [PROMPT_TRINITY]
+    // ZAPFIX: All models use the ZAPFIX PC troubleshooting prompt for consistent behavior
+    // This ensures all AI models have the same PC assistant identity and capabilities
     return [PROMPT_DEFAULT]
   }
 

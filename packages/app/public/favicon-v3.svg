@@ -1,1 +1,5 @@
-../../ui/src/assets/favicon/favicon-v3.svg
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+	<rect width="512" height="512" fill="#131010" />
+	<path fill-rule="evenodd" clip-rule="evenodd" d="M96 64H416V448H96V64ZM136 104V408H376V104H136Z" fill="white" />
+	<path d="M160 172H352V224H232L352 300V352H160V300H280L160 224V172Z" fill="#22C55E" />
+</svg>

@@ -12,6 +12,7 @@ import { usePlatform } from "@/context/platform"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
 import { applyPath, backPath, forwardPath } from "./titlebar-history"
+import { TitlebarNetworkHealth } from "./titlebar-network-health"
 
 type TauriDesktopWindow = {
   startDragging?: () => Promise<void>
@@ -49,7 +50,18 @@ export function Titlebar() {
   const windows = createMemo(() => platform.platform === "desktop" && platform.os === "windows")
   const web = createMemo(() => platform.platform === "web")
   const zoom = () => platform.webviewZoom?.() ?? 1
-  const minHeight = () => (mac() ? `${40 / zoom()}px` : undefined)
+  /** Keep macOS traffic-light band aligned when webview zoom ≠ 1 (px must match --zapfix-titlebar-height: 56px). */
+  const TITLEBAR_CSS_PX = 56
+  const titlebarFrame = createMemo(() => {
+    if (mac()) {
+      const px = TITLEBAR_CSS_PX / zoom()
+      return { height: `${px}px`, "min-height": `${px}px` } as const
+    }
+    return {
+      height: "var(--zapfix-titlebar-height)",
+      "min-height": "var(--zapfix-titlebar-height)",
+    } as const
+  })
 
   const [history, setHistory] = createStore({
     stack: [] as string[],
@@ -162,8 +174,9 @@ export function Titlebar() {
 
   return (
     <header
-      class="h-10 shrink-0 bg-background-base relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center"
-      style={{ "min-height": minHeight() }}
+      data-component="app-titlebar"
+      class="zapfix-titlebar shrink-0 relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center"
+      style={titlebarFrame()}
       data-tauri-drag-region
       onMouseDown={drag}
       onDblClick={maximize}
@@ -286,11 +299,11 @@ export function Titlebar() {
             </Show>
           </div>
         </div>
-        <div id="opencode-titlebar-left" class="flex items-center gap-3 min-w-0 px-2" />
+        <div id="zapfix-titlebar-left" class="flex items-center gap-3 min-w-0 px-2" />
       </div>
 
-      <div class="min-w-0 flex items-center justify-center pointer-events-none">
-        <div id="opencode-titlebar-center" class="pointer-events-auto min-w-0 flex justify-center w-fit max-w-full" />
+      <div class="min-w-0 flex items-center justify-center px-1 sm:px-2 pointer-events-none">
+        <div id="zapfix-titlebar-center" class="pointer-events-auto min-w-0 w-full max-w-full flex justify-center" />
       </div>
 
       <div
@@ -301,7 +314,10 @@ export function Titlebar() {
         data-tauri-drag-region
         onMouseDown={drag}
       >
-        <div id="opencode-titlebar-right" class="flex items-center gap-1 shrink-0 justify-end" />
+        <div class="flex items-center gap-2 shrink-0 justify-end min-w-0">
+          <TitlebarNetworkHealth />
+          <div id="zapfix-titlebar-right" class="flex items-center gap-1 shrink-0 justify-end" />
+        </div>
         <Show when={windows()}>
           {!tauriApi() && <div class="w-36 shrink-0" />}
           <div data-tauri-decorum-tb class="flex flex-row" />
