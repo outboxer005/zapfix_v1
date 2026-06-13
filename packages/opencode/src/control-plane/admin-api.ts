@@ -210,7 +210,8 @@ router.get('/machines', async (c) => {
  */
 router.get('/machines/:machineId/commands', async (c) => {
   const machineId = c.req.param('machineId');
-  const query = c.req.valid('query');
+  const page = parseInt(c.req.query('page') || '1', 10);
+  const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
 
   // TODO: Fetch machine-specific commands from database
   const commands: CommandExecution[] = [];
@@ -219,6 +220,12 @@ router.get('/machines/:machineId/commands', async (c) => {
     success: true,
     data: commands,
     machineId,
+    pagination: {
+      page,
+      limit,
+      total: 0,
+      pages: 0,
+    },
   });
 });
 

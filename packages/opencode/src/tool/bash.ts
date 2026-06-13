@@ -36,7 +36,7 @@ const makeTempOutPath = () => {
   return full.length > MAX_WINDOWS_PATH_LEN ? path.join("C:\\Windows\\Temp", file) : full
 }
 
-async function runWindowsElevated(opts: {
+export async function runWindowsElevated(opts: {
   command: string
   cwd: string
   timeout: number

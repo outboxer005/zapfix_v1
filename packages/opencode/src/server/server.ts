@@ -190,6 +190,7 @@ export namespace Server {
           return c.json(true)
         },
       )
+      .route("/admin/api", adminRouter)
       .use(async (c, next) => {
         if (c.req.path === "/log") return next()
         const rawWorkspaceID = c.req.query("workspace") || c.req.header("x-opencode-workspace")

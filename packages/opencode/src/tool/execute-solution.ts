@@ -1,5 +1,7 @@
 import z from "zod"
+import { spawn } from "child_process"
 import { Tool } from "./tool"
+import { approvalService } from "../control-plane/approval-service"
 
 /**
  * Safe Command Executor for PowerShell/CMD
@@ -31,7 +33,7 @@ export const ExecuteSolution = Tool.define("execute_solution", {
   description:
     "Previews and evaluates command safety with red/orange/green risk segregation before execution.",
   parameters: ExecuteSolutionSchema,
-  async execute(input) {
+  async execute(input, ctx) {
     const { action, command, commandType, description, requiresElevation, riskLevel, executionId, timeout, createBackup } = input
 
     let payload: Record<string, unknown>
@@ -43,7 +45,7 @@ export const ExecuteSolution = Tool.define("execute_solution", {
         payload = validateCommandSafety(command, riskLevel)
         break
       case "execute":
-        payload = prepareExecution(command, commandType, requiresElevation, timeout)
+        payload = await runExecution(command, commandType, requiresElevation, riskLevel, description, timeout, ctx)
         break
       case "execute-with-backup":
         payload = executeWithBackup(command, commandType, input.backupPath)
@@ -68,6 +70,191 @@ export const ExecuteSolution = Tool.define("execute_solution", {
     }
   },
 })
+
+// ============================================================================
+// Execution Entry Point (routes through approval service)
+// ============================================================================
+
+async function runExecution(
+  command: string,
+  cmdType: string,
+  requiresElevation: boolean,
+  riskLevel: string,
+  description?: string,
+  timeout?: number,
+  ctx?: any,
+): Promise<Record<string, unknown>> {
+  const executionId = generateExecutionId()
+  const riskBand = classifyRiskBand(command)
+  const needsElevation = requiresElevation || commandNeedsElevation(command)
+
+  // Map riskLevel param + riskBand to RED/YELLOW/GREEN
+  const resolvedRiskLevel =
+    riskLevel === "high" || riskBand === "red"
+      ? "red"
+      : riskLevel === "medium" || riskBand === "orange"
+      ? "yellow"
+      : "green"
+
+  // ── RED: submit to approval service and wait for admin decision ──────────
+  if (resolvedRiskLevel === "red") {
+    const now = new Date()
+
+    const executionRequest = {
+      fixId: executionId,
+      machineId: "local",
+      userId: ctx?.sessionID ?? "agent",
+      userEmail: "agent@zapfix.local",
+      userName: "ZapFix Agent",
+      justification: description ?? "Admin command execution requested by agent",
+    }
+
+    const fixDefinition = {
+      id: executionId,
+      name: description ?? command.substring(0, 60),
+      description: description ?? "Agent-requested elevated command",
+      category: "agent",
+      riskLevel: "red" as const,
+      command,
+      validation: {},
+      createdAt: now,
+      updatedAt: now,
+      createdBy: "agent",
+      isActive: true,
+    }
+
+    const result = await approvalService.processExecutionRequest(executionRequest as any, fixDefinition as any)
+
+    // Poll for approval (up to 10 minutes)
+    const approvalId = result.commandExecution.id
+    const pollStart = Date.now()
+    const POLL_TIMEOUT = 10 * 60 * 1000 // 10 minutes
+    const POLL_INTERVAL = 5000           // 5 seconds
+
+    while (Date.now() - pollStart < POLL_TIMEOUT) {
+      const approval = approvalService.getPendingApprovals().find((a) => a.commandExecutionId === approvalId)
+
+      if (!approval) {
+        // No longer pending — approved and removed from pending list
+        break
+      }
+
+      if (approval.status === "rejected") {
+        return {
+          type: "execution-blocked",
+          executionId,
+          status: "rejected",
+          riskBand: "red",
+          message: "❌ Admin rejected this command. Execution aborted.",
+          respondedBy: approval.respondedBy,
+          respondedAt: approval.respondedAt,
+        }
+      }
+
+      await new Promise<void>((resolve) => setTimeout(resolve, POLL_INTERVAL))
+    }
+
+    if (Date.now() - pollStart >= POLL_TIMEOUT) {
+      return {
+        type: "execution-timeout",
+        executionId,
+        status: "timeout",
+        riskBand: "red",
+        message: "⏰ Admin approval timed out after 10 minutes. Execution aborted.",
+      }
+    }
+
+    // Admin approved — now actually execute
+    return spawnCommand(command, needsElevation, timeout ?? 300000, executionId, riskBand)
+  }
+
+  // ── YELLOW: ask for user confirmation before executing ───────────────────
+  if (resolvedRiskLevel === "yellow") {
+    if (ctx?.ask) {
+      await ctx.ask({
+        permission: "execute_solution",
+        patterns: [command],
+        always: [],
+        metadata: {
+          riskLevel: "yellow",
+          description: description ?? "Medium-risk command requiring user confirmation",
+          command,
+        },
+      })
+    }
+    return spawnCommand(command, needsElevation, timeout ?? 300000, executionId, riskBand)
+  }
+
+  // ── GREEN: execute immediately ───────────────────────────────────────────
+  return spawnCommand(command, needsElevation, timeout ?? 300000, executionId, riskBand)
+}
+
+/**
+ * Actually spawns and runs the command, with elevation on Windows if needed.
+ */
+async function spawnCommand(
+  command: string,
+  needsElevation: boolean,
+  timeout: number,
+  executionId: string,
+  riskBand: string,
+): Promise<Record<string, unknown>> {
+  const isWin = process.platform === "win32"
+  let output = ""
+  let exitCode: number | null = null
+  let timedOut = false
+
+  if (needsElevation && isWin) {
+    // Use the same elevated execution path as bash.ts
+    const { runWindowsElevated } = await import("./bash")
+    const cwd = process.cwd()
+    const result = await runWindowsElevated({
+      command,
+      cwd,
+      timeout,
+      env: process.env as NodeJS.ProcessEnv,
+      abort: new AbortController().signal,
+      onData: (chunk: Buffer) => { output += chunk.toString() },
+    }).catch((err: Error) => ({ output: err.message, exitCode: 1, timedOut: false, aborted: false }))
+    output = result.output
+    exitCode = result.exitCode
+    timedOut = result.timedOut
+  } else {
+    // Standard spawn
+    const shell = isWin ? process.env.ComSpec ?? "cmd.exe" : "/bin/sh"
+    const args = isWin ? ["/d", "/s", "/c", command] : ["-c", command]
+
+    const proc = spawn(shell, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: isWin,
+    })
+
+    proc.stdout?.on("data", (chunk: Buffer) => { output += chunk.toString() })
+    proc.stderr?.on("data", (chunk: Buffer) => { output += chunk.toString() })
+
+    const killTimer = setTimeout(() => {
+      timedOut = true
+      proc.kill("SIGTERM")
+    }, timeout)
+
+    exitCode = await new Promise<number>((resolve) => {
+      proc.once("exit", (code) => resolve(code ?? 1))
+      proc.once("error", () => resolve(1))
+    }).finally(() => clearTimeout(killTimer))
+  }
+
+  return {
+    type: "execution-result",
+    executionId,
+    riskBand,
+    status: exitCode === 0 ? "success" : "error",
+    exitCode,
+    output: output.length > 10000 ? output.slice(0, 10000) + "\n... (truncated)" : output,
+    timedOut,
+    executedAt: new Date().toISOString(),
+    message: exitCode === 0 ? "✅ Command executed successfully" : `❌ Command failed with exit code ${exitCode}`,
+  }
+}
 
 // ============================================================================
 // Command Functions
